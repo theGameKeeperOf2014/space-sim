@@ -1,0 +1,836 @@
+﻿Space engine v2
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+   <meta charset="UTF-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+   <title>3D Orbital Lab - Professional Physics Simulation</title>
+   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js">
+   alert("arrow keys to look");
+   </script>
+   <style>
+       body { margin: 0; padding: 0; height: 100vh; background-color: #020205; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; color: white; }
+       .ui-container { position: absolute; top: 20px; left: 20px; z-index: 10; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+       .ui-container * { pointer-events: auto; }
+       .settings-container { position: absolute; top: 20px; right: 20px; z-index: 10; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; }
+       .settings-container * { pointer-events: auto; }
+      
+       .panel { padding: 15px; background-color: rgba(15, 15, 25, 0.92); border-radius: 12px; box-shadow: 0 8px 32px rgba(0,0,0,0.8); backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.1); }
+       .menu { width: 220px; display: flex; flex-direction: column; gap: 8px; }
+       .settings-panel { display: none; width: 280px; max-height: 85vh; overflow-y: auto; }
+      
+       .telemetry-panel { position: absolute; bottom: 20px; right: 20px; width: 280px; display: none; pointer-events: auto; transition: all 0.3s ease; }
+       .telemetry-panel.collapsed { width: 180px; }
+       .telemetry-panel.collapsed #telemetryBody { display: none; }
+
+
+       .nerd-stats { position: absolute; bottom: 20px; left: 20px; width: 240px; font-family: 'Monaco', 'Consolas', monospace; font-size: 11px; display: none; pointer-events: none; background-color: rgba(5, 5, 10, 0.98); }
+      
+       .action-button { padding: 10px; font-size: 11px; cursor: pointer; background-color: #3b82f6; color: white; border: none; border-radius: 6px; transition: all 0.2s; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+       .action-button:hover { background-color: #2563eb; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4); }
+       .planet-button { background-color: #8b5cf6; }
+       .moon-button { background-color: #10b981; }
+       .pause-button { background-color: #4b5563; }
+       .delete-button { background-color: #ef4444; }
+      
+       .target-menu { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+       .target-section { background: rgba(255,255,255,0.03); padding: 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.05); }
+       .target-action { padding: 8px; font-size: 10px; width: 100%; margin-top: 5px; }
+      
+       .slider-container { margin: 12px 0; }
+       label { display: block; font-size: 9px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; color: #9ca3af; font-weight: bold; }
+       input[type=range] { width: 100%; cursor: pointer; accent-color: #3b82f6; background: #374151; height: 4px; border-radius: 2px; -webkit-appearance: none; }
+       input[type=color] { width: 100%; height: 28px; border: none; background: none; cursor: pointer; border-radius: 4px; }
+      
+       .toggle-group { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 12px; }
+       input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
+       select { background: #374151; color: white; border: 1px solid #4b5563; padding: 6px; border-radius: 4px; width: 100%; font-size: 12px; }
+      
+       .stat-line { display: flex; justify-content: space-between; margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 11px; }
+       .stat-val { color: #60a5fa; font-weight: bold; }
+       .alert-val { color: #fbbf24; font-weight: bold; animation: blink 1s infinite; }
+
+
+       @keyframes blink { 50% { opacity: 0.3; } }
+      
+       .hidden { display: none !important; }
+       .section-title { font-size: 9px; font-weight: 800; color: #60a5fa; margin: 12px 0 8px 0; border-bottom: 1px solid rgba(96, 165, 250, 0.3); padding-bottom: 3px; text-transform: uppercase; letter-spacing: 0.5px; }
+      
+       .header-controls { display: flex; gap: 10px; align-items: center; }
+       .header-icon { cursor: pointer; opacity: 0.7; transition: opacity 0.2s; font-size: 14px; }
+       .header-icon:hover { opacity: 1; }
+
+
+       ::-webkit-scrollbar { width: 6px; }
+       ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 3px; }
+   </style>
+</head>
+<body>
+
+
+   <div class="ui-container">
+       <div class="panel menu">
+           <button class="action-button pause-button" id="pauseBtn">⏸ Pause</button>
+           <button class="action-button" id="spawnBtn">Reset Lab</button>
+           <button class="action-button planet-button hidden" id="addPlanetBtn">Launch Gas Giant</button>
+           <button class="action-button moon-button" id="addMoonBtn">Launch Probe</button>
+           <button class="action-button" id="nerdBtn" style="background-color: #6366f1;">System Diagnostics</button>
+           <button class="action-button delete-button" id="clearAllBtn">Scrub bodies</button>
+       </div>
+   </div>
+
+
+   <div class="settings-container">
+       <button class="action-button" id="settingsBtn" style="background-color: #1e293b; border: 1px solid #334155;">Physics Controller</button>
+       <div class="panel settings-panel" id="settingsPanel">
+           <div class="section-title">Core Engine</div>
+           <div class="toggle-group">
+               <input type="checkbox" id="isStarToggle">
+               <label style="display:inline; color: #fbbf24; cursor: pointer;" for="isStarToggle">Star-Centric Mode</label>
+           </div>
+           <div class="slider-container">
+               <label>Temporal Step (Speed): <span id="timeScaleDisplay">1.0x</span></label>
+               <input type="range" id="timeScaleSlider" min="1" max="100" value="1">
+           </div>
+           <div class="slider-container">
+               <label>Central Mass Density</label>
+               <input type="range" id="planetGravitySlider" min="50" max="5000" value="200">
+           </div>
+           <div class="section-title">Analysis Tools</div>
+           <div class="toggle-group">
+               <input type="checkbox" id="hzToggle">
+               <label style="display:inline; color: #34d399; cursor: pointer;" for="hzToggle">Biosphere Radii (HZ)</label>
+           </div>
+           <div class="toggle-group">
+               <input type="checkbox" id="keplerToggle">
+               <label style="display:inline; color: #a78bfa; cursor: pointer;" for="keplerToggle">Keplerian Area Sweeps</label>
+           </div>
+           <div class="toggle-group">
+               <input type="checkbox" id="trailToggle" checked>
+               <label style="display:inline; cursor: pointer;" for="trailToggle">N-Body Traces</label>
+           </div>
+           <div class="toggle-group">
+               <input type="checkbox" id="vectorToggle">
+               <label style="display:inline; cursor: pointer;" for="vectorToggle">Velocity Vectors</label>
+           </div>
+           <div class="section-title">Advanced Dynamics</div>
+           <div class="toggle-group">
+               <input type="checkbox" id="lockCamToggle">
+               <label style="display:inline; color: #3b82f6; cursor: pointer;" for="lockCamToggle">Auto-Lock Target</label>
+           </div>
+           <div class="toggle-group">
+               <input type="checkbox" id="binaryToggle">
+               <label style="display:inline; color: #60a5fa; cursor: pointer;" for="binaryToggle">Binary Star Configuration</label>
+           </div>
+           <div class="toggle-group">
+               <input type="checkbox" id="blackHoleToggle">
+               <label style="display:inline; color: #f472b6; cursor: pointer;" for="blackHoleToggle">Singularity Physics</label>
+           </div>
+           <div class="toggle-group">
+               <input type="checkbox" id="ringToggle">
+               <label style="display:inline; color: #eab308; cursor: pointer;" for="ringToggle">Planetary Rings (Debris)</label>
+           </div>
+           <div class="slider-container">
+               <label>Active Launch Material</label>
+               <select id="materialSelect">
+                   <option value="rock">Silicate (Terrestrial)</option>
+                   <option value="ice">Volatiles (Ice Giant)</option>
+                   <option value="iron">Iron (Metallic Core)</option>
+               </select>
+           </div>
+           <div class="slider-container">
+               <label>Observation Distance</label>
+               <input type="range" id="zoomSlider" min="20" max="800" value="700">
+           </div>
+       </div>
+   </div>
+
+
+   <div class="panel telemetry-panel" id="telemetryPanel">
+       <div style="color: #60a5fa; font-weight: bold; margin-bottom: 5px; display: flex; justify-content: space-between; border-bottom: 1px solid #334155; padding-bottom: 8px; font-size: 11px; align-items: center;">
+           <span id="targetName">TARGET</span>
+           <div class="header-controls">
+               <span class="header-icon" id="toggleCollapse" title="Shrink/Expand">−</span>
+               <span class="header-icon" style="color: #ef4444; font-size: 16px;" id="closeTelemetry" title="Deselect">×</span>
+           </div>
+       </div>
+      
+       <div id="telemetryBody">
+           <div id="telemetryContent"></div>
+          
+           <div class="target-menu">
+               <div class="target-section">
+                   <div class="section-title" style="margin-top: 0;">Physical Properties</div>
+                   <div class="slider-container">
+                       <label>Surface Composition</label>
+                       <input type="color" id="targetColorPicker" value="#9a8478">
+                   </div>
+                   <div class="slider-container" style="margin-bottom: 0;">
+                       <label>Mass Magnitude</label>
+                       <input type="range" id="targetMassSlider" min="1" max="500" value="10">
+                   </div>
+               </div>
+
+
+               <div class="target-section" id="proActionSection">
+                   <div class="section-title" style="margin-top: 0;">Orbital Actions</div>
+                   <button class="action-button target-action moon-button" id="targetAddMoon">Inject Satellite</button>
+                   <button class="action-button target-action" id="targetTidalLock" style="background-color: #6366f1;">Apply Tidal Locking</button>
+               </div>
+
+
+               <button class="action-button target-action delete-button" id="targetDelete">Decommission Object</button>
+           </div>
+       </div>
+   </div>
+
+
+   <div class="panel nerd-stats" id="nerdPanel">
+       <div style="color: #6366f1; font-weight: bold; margin-bottom: 8px;">ENGINE DIAGNOSTICS</div>
+       <div id="statContent"></div>
+   </div>
+
+
+   <script>
+       (function() {
+           let scene, camera, renderer, planet, planet2, sunLight, ambientLight;
+           let barycenterMarker, habitableZoneMesh = null;
+           let collisionParticles = [];
+           let angleX = 0.5, angleY = 0;
+           let cameraLookTarget = new THREE.Vector3(0, 0, 0);
+           const keys = {}, bodies = [];
+          
+           const G = 0.02;
+           const SOFTENING = 0.2;
+           const MAX_BODIES = 150;
+
+
+           const raycaster = new THREE.Raycaster();
+           const mouse = new THREE.Vector2();
+           let selectedBody = null;
+           let grabbedBody = null;
+           let grabPlane = new THREE.Plane();
+           let planeIntersect = new THREE.Vector3();
+           let isPaused = false;
+
+
+           let settings = {
+               timeScale: 1.0,
+               planetMass: 200,
+               showTrails: true,
+               showVectors: false,
+               spawnMaterial: 'rock',
+               blackHole: false,
+               showHZ: false,
+               isBinary: false,
+               isStar: false,
+               keplerMode: false,
+               lockCamera: false,
+               showRings: false
+           };
+
+
+           let cameraDistance = 120;
+
+
+           const MATERIALS = {
+               rock: { color: 0x9a8478, density: 1.0, emissive: 0x110804 },
+               ice: { color: 0x88ccff, density: 0.5, emissive: 0x0a1a2a },
+               iron: { color: 0x4a4e69, density: 2.5, emissive: 0x020205 }
+           };
+
+
+           function init() {
+               scene = new THREE.Scene();
+               scene.background = new THREE.Color(0x010103);
+              
+               camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 50000);
+               renderer = new THREE.WebGLRenderer({ antialias: true });
+               renderer.setSize(window.innerWidth, window.innerHeight);
+               renderer.shadowMap.enabled = true;
+               renderer.setPixelRatio(window.devicePixelRatio);
+               document.body.appendChild(renderer.domElement);
+
+
+               sunLight = new THREE.PointLight(0xffffff, 2.0, 3000);
+               sunLight.position.set(0, 0, 0);
+               sunLight.castShadow = true;
+               scene.add(sunLight);
+
+
+               ambientLight = new THREE.AmbientLight(0x404040, 0.2);
+               scene.add(ambientLight);
+
+
+               const crossGeo = new THREE.BufferGeometry().setFromPoints([
+                   new THREE.Vector3(-1, 0, 0), new THREE.Vector3(1, 0, 0),
+                   new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 1, 0),
+                   new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, 1)
+               ]);
+               barycenterMarker = new THREE.LineSegments(crossGeo, new THREE.LineBasicMaterial({ color: 0xffffff, opacity: 0.5, transparent: true }));
+               scene.add(barycenterMarker);
+
+
+               const starGeo = new THREE.BufferGeometry();
+               const starPos = [];
+               const starColors = [];
+               const colorPool = [0xffffff, 0x88ccff, 0xffcc88];
+               for(let i=0; i<15000; i++) {
+                   starPos.push((Math.random()-0.5)*20000, (Math.random()-0.5)*20000, (Math.random()-0.5)*20000);
+                   const c = new THREE.Color(colorPool[Math.floor(Math.random()*3)]);
+                   starColors.push(c.r, c.g, c.b);
+               }
+               starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+               starGeo.setAttribute('color', new THREE.Float32BufferAttribute(starColors, 3));
+               scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ size: 1.5, vertexColors: true, transparent: true, opacity: 0.8 })));
+
+
+               window.addEventListener('resize', onWindowResize);
+               window.addEventListener('mousedown', onMouseDown);
+               window.addEventListener('mousemove', onMouseMove);
+               window.addEventListener('mouseup', onMouseUp);
+
+
+               spawnPlanet();
+           }
+
+
+           function onWindowResize() {
+               camera.aspect = window.innerWidth / window.innerHeight;
+               camera.updateProjectionMatrix();
+               renderer.setSize(window.innerWidth, window.innerHeight);
+           }
+
+
+           function onMouseDown(event) {
+               if (event.target !== renderer.domElement) return;
+               mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+               mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+               raycaster.setFromCamera(mouse, camera);
+              
+               const selectable = [...bodies];
+               if(planet) selectable.push(planet);
+               if(planet2) selectable.push(planet2);
+              
+               const intersects = raycaster.intersectObjects(selectable, true);
+               if (intersects.length > 0) {
+                   let hit = intersects[0].object;
+                   while(hit.parent && !hit.velocity && hit !== scene) {
+                       hit = hit.parent;
+                   }
+
+
+                   if (event.button === 0 && hit.velocity) {
+                       selectedBody = hit;
+                       updateTargetUI();
+                       document.getElementById('telemetryPanel').style.display = 'block';
+                       grabbedBody = hit;
+                       const normal = new THREE.Vector3();
+                       camera.getWorldDirection(normal);
+                       grabPlane.setFromNormalAndCoplanarPoint(normal.negate(), grabbedBody.position);
+                       keys['isDragging'] = true;
+                   }
+               } else {
+                   selectedBody = null;
+                   document.getElementById('telemetryPanel').style.display = 'none';
+               }
+           }
+
+
+           function updateTargetUI() {
+               if(!selectedBody) return;
+               const picker = document.getElementById('targetColorPicker');
+               const slider = document.getElementById('targetMassSlider');
+               const proActions = document.getElementById('proActionSection');
+               const nameDisplay = document.getElementById('targetName');
+
+
+               let mesh = selectedBody.children.find(c => c.type === 'Mesh');
+               if(mesh && mesh.material && mesh.material.color) {
+                   picker.value = "#" + mesh.material.color.getHexString();
+               }
+              
+               slider.value = selectedBody.mass;
+               proActions.style.display = selectedBody.isPlanet ? 'none' : 'block';
+               nameDisplay.innerText = selectedBody.isPlanet ? (settings.blackHole ? "SINGULARITY" : "STAR") : "BODY_" + selectedBody.id.toString().slice(-3);
+           }
+
+
+           function onMouseMove(event) {
+               if (grabbedBody) {
+                   mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+                   mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+                   raycaster.setFromCamera(mouse, camera);
+                   if (raycaster.ray.intersectPlane(grabPlane, planeIntersect)) {
+                       const diff = planeIntersect.clone().sub(grabbedBody.position);
+                       grabbedBody.velocity.add(diff.multiplyScalar(0.15));
+                       grabbedBody.position.copy(planeIntersect);
+                       if(grabbedBody.trailPositions) grabbedBody.trailPositions = [];
+                   }
+               }
+           }
+
+
+           function onMouseUp() { grabbedBody = null; keys['isDragging'] = false; }
+
+
+           function createStarMesh(isBlackHole, size = 3) {
+               const group = new THREE.Group();
+               if (isBlackHole) {
+                   const core = new THREE.Mesh(new THREE.SphereGeometry(size * 0.4, 32, 32), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+                   const glow = new THREE.Mesh(new THREE.SphereGeometry(size * 1.5, 32, 32), new THREE.MeshBasicMaterial({ color: 0x6600ff, transparent: true, opacity: 0.2 }));
+                   const disk = new THREE.Mesh(new THREE.RingGeometry(size * 1.2, size * 5, 128), new THREE.MeshBasicMaterial({ color: 0xff4400, side: THREE.DoubleSide, transparent: true, opacity: 0.6, depthWrite: false }));
+                   disk.rotation.x = Math.PI / 2.1;
+                   group.add(core, glow, disk);
+                   group.accretionDisk = disk;
+               } else {
+                   const color = settings.isStar ? 0xffbb33 : 0x5588ff;
+                   const emi = settings.isStar ? 0xff4400 : 0x0044ff;
+                   const mesh = new THREE.Mesh(new THREE.SphereGeometry(size, 64, 64), new THREE.MeshPhongMaterial({ color: color, shininess: 100, emissive: emi, emissiveIntensity: 2.5 }));
+                   const glow = new THREE.Mesh(new THREE.SphereGeometry(size * 1.2, 32, 32), new THREE.MeshBasicMaterial({ color: emi, transparent: true, opacity: 0.3 }));
+                   group.add(mesh, glow);
+               }
+               group.mass = settings.planetMass;
+               group.radius = size;
+               group.isPlanet = true;
+               group.velocity = new THREE.Vector3(0,0,0);
+               return group;
+           }
+
+
+           function spawnPlanet() {
+               if (planet) scene.remove(planet);
+               if (planet2) scene.remove(planet2);
+               if (habitableZoneMesh) scene.remove(habitableZoneMesh);
+
+
+               const m = settings.planetMass;
+               if (settings.isBinary) {
+                   const dist = 18;
+                   const r = settings.blackHole ? 1.5 : 3.5;
+                   planet = createStarMesh(settings.blackHole, r);
+                   planet.position.set(-dist/2, 0, 0);
+                   planet.mass = m / 2;
+                   const vMag = Math.sqrt((G * planet.mass) / (2 * dist));
+                   planet.velocity = new THREE.Vector3(0, 0, vMag);
+                   scene.add(planet);
+
+
+                   planet2 = createStarMesh(settings.blackHole, r);
+                   planet2.position.set(dist/2, 0, 0);
+                   planet2.mass = m / 2;
+                   planet2.velocity = new THREE.Vector3(0, 0, -vMag);
+                   scene.add(planet2);
+               } else {
+                   const r = (settings.blackHole ? 1.5 : 4) * Math.pow(m / 200, 0.33);
+                   planet = createStarMesh(settings.blackHole, r);
+                   planet.position.set(0, 0, 0);
+                   planet.velocity = new THREE.Vector3(0, 0, 0);
+                   scene.add(planet);
+                   planet2 = null;
+               }
+
+
+               if (settings.showHZ && settings.isStar && !settings.blackHole) {
+                   const inner = Math.sqrt(m) * 2.8;
+                   const outer = inner * 1.65;
+                   const hzGeo = new THREE.RingGeometry(inner, outer, 128);
+                   const hzMat = new THREE.MeshBasicMaterial({ color: 0x00ff88, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false });
+                   habitableZoneMesh = new THREE.Mesh(hzGeo, hzMat);
+                   habitableZoneMesh.rotation.x = Math.PI / 2;
+                   scene.add(habitableZoneMesh);
+               }
+
+
+               document.getElementById('addPlanetBtn').classList.toggle('hidden', !settings.isStar);
+               cameraLookTarget.copy(getSystemCenter());
+           }
+
+
+           function createBody(pos, vel, mass, radius, materialType, hasRings = false) {
+               if (bodies.length >= MAX_BODIES) removeBody(bodies[0]);
+               const group = new THREE.Group();
+               const mat = MATERIALS[materialType] || MATERIALS.rock;
+               const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 32), new THREE.MeshPhongMaterial({
+                   color: mat.color,
+                   emissive: mat.emissive,
+                   shininess: 20
+               }));
+               mesh.castShadow = true;
+               mesh.receiveShadow = true;
+               group.add(mesh);
+
+
+               if (hasRings) {
+                   const ringGeo = new THREE.RingGeometry(radius * 1.4, radius * 2.2, 64);
+                   const ringMat = new THREE.MeshPhongMaterial({ color: mat.color, side: THREE.DoubleSide, transparent: true, opacity: 0.4 });
+                   const ring = new THREE.Mesh(ringGeo, ringMat);
+                   ring.rotation.x = Math.PI / 2.5;
+                   group.add(ring);
+               }
+
+
+               group.position.copy(pos);
+               group.velocity = vel.clone();
+               group.mass = mass;
+               group.radius = radius;
+               group.materialType = materialType;
+               group.rotationSpeed = 0.015;
+               group.isDestroyed = false; // Guard flag
+              
+               group.trailPositions = [];
+               group.trail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: mat.color, transparent: true, opacity: 0.25 }));
+               group.trail.frustumCulled = false;
+               scene.add(group.trail);
+              
+               group.vArrow = new THREE.ArrowHelper(new THREE.Vector3(1,0,0), new THREE.Vector3(0,0,0), 2, 0x00ccff);
+               group.vArrow.visible = false;
+               scene.add(group.vArrow);
+
+
+               group.keplerSector = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: mat.color, transparent: true, opacity: 0.1, side: THREE.DoubleSide }));
+               group.keplerSector.visible = false;
+               scene.add(group.keplerSector);
+
+
+               scene.add(group);
+               bodies.push(group);
+               return group;
+           }
+
+
+           function launchMoon(target = null) {
+               const centerOfMass = target ? target.position : getSystemCenter();
+               const primaryMass = target ? target.mass : settings.planetMass;
+               const mat = settings.spawnMaterial;
+               const m = target ? (0.05 + Math.random() * 0.2) : (settings.isStar ? (2 + Math.random() * 5) : (0.2 + Math.random() * 0.8));
+               const r = Math.pow(m / (MATERIALS[mat].density * 3), 0.33);
+               const dist = target ? (target.radius * 2.5 + Math.random() * target.radius * 3) : ((settings.isStar ? 60 : 15) + Math.random() * (settings.isStar ? 140 : 40));
+               const angle = Math.random() * Math.PI * 2;
+               const pos = new THREE.Vector3(Math.cos(angle) * dist, (Math.random()-0.5) * 2, Math.sin(angle) * dist).add(centerOfMass);
+               const vOrbit = Math.sqrt((G * primaryMass) / dist);
+               const vel = new THREE.Vector3(-Math.sin(angle) * vOrbit, (Math.random()-0.5)*0.05, Math.cos(angle) * vOrbit);
+               if (target) vel.add(target.velocity);
+               else if (planet) vel.add(planet.velocity);
+               createBody(pos, vel, m, r, mat, settings.showRings);
+           }
+
+
+           function updatePhysics() {
+               if (isPaused || settings.timeScale === 0) return;
+              
+               // HIGH SPEED BUG FIX: Cap sub-steps but increase precision per step.
+               // We use adaptive sub-stepping to ensure collisions are caught before bodies overlap too deep.
+               const steps = Math.min(60, Math.max(10, Math.floor(settings.timeScale * 2)));
+               const dt = (settings.timeScale * 0.1) / steps;
+              
+               for(let i=0; i<steps; i++) {
+                   const all = [];
+                   if(planet) all.push(planet);
+                   if(planet2) all.push(planet2);
+                   // Only process bodies that aren't marked for deletion
+                   bodies.forEach(b => { if(!b.isDestroyed) all.push(b); });
+
+
+                   all.forEach((b, idx) => {
+                       if (!b || b === grabbedBody || b.isDestroyed) return;
+                       let acc = new THREE.Vector3(0,0,0);
+                       for(let j=0; j<all.length; j++) {
+                           if(!all[j] || idx === j || all[j] === grabbedBody || all[j].isDestroyed) continue;
+                           const diff = new THREE.Vector3().subVectors(all[j].position, b.position);
+                           const r2 = diff.lengthSq() + SOFTENING;
+                           let forceScale = 1.0;
+                           if (settings.blackHole && r2 < 20) forceScale = 1.0 + (5.0 / (r2 + 1));
+                           const f = (G * all[j].mass * forceScale) / r2;
+                           acc.add(diff.normalize().multiplyScalar(f));
+                       }
+                       b.velocity.add(acc.multiplyScalar(dt));
+                      
+                       let localDt = dt;
+                       if(settings.blackHole && planet) {
+                           const dToBh = b.position.distanceTo(planet.position);
+                           if(dToBh < 8) localDt *= Math.max(0.05, (dToBh / 8));
+                       }
+                       b.position.add(b.velocity.clone().multiplyScalar(localDt));
+                   });
+
+
+                   // Collision check inside the sub-step loop
+                   for(let j=0; j<all.length; j++) {
+                       const a = all[j]; if(!a || a.isDestroyed) continue;
+                       for(let k=j+1; k<all.length; k++) {
+                           const b = all[k]; if(!b || b.isDestroyed) continue;
+                           const dist = a.position.distanceTo(b.position);
+                           if (dist < (a.radius + b.radius) * 0.9) {
+                               handleImpact(a, b);
+                               break; // Break inner loop once collision is handled for body 'a'
+                           }
+                       }
+                   }
+               }
+              
+               const systemCenter = getSystemCenter();
+               if (settings.lockCamera && selectedBody) cameraLookTarget.lerp(selectedBody.position, 0.1);
+               else cameraLookTarget.lerp(systemCenter, 0.05);
+           }
+
+
+           function handleImpact(a, b) {
+               // BUG FIX: Immediately flag as destroyed to stop the physics loop from calculating again
+               a.isDestroyed = true;
+               b.isDestroyed = true;
+
+
+               const pos = a.position.clone().lerp(b.position, 0.5);
+              
+               // Lags fix: Only spawn explosion particles if speed is reasonable, or spawn fewer
+               const particleCount = settings.timeScale > 50 ? 5 : 20;
+               explode(pos, 0xff7700, particleCount);
+              
+               // Conservation logic
+               if (a.isPlanet && !b.isPlanet) {
+                   removeBody(b);
+                   a.isDestroyed = false; // Star survives
+               } else if (b.isPlanet && !a.isPlanet) {
+                   removeBody(a);
+                   b.isDestroyed = false; // Star survives
+               } else {
+                   // Two moons/bodies
+                   if (a.mass > b.mass * 3) {
+                       a.mass += b.mass * 0.5;
+                       a.isDestroyed = false;
+                       removeBody(b);
+                   } else if (b.mass > a.mass * 3) {
+                       b.mass += a.mass * 0.5;
+                       b.isDestroyed = false;
+                       removeBody(a);
+                   } else {
+                       removeBody(a);
+                       removeBody(b);
+                   }
+               }
+           }
+
+
+           function explode(pos, color, count = 20) {
+               const geo = new THREE.BufferGeometry();
+               const posArr = new Float32Array(count * 3);
+               const vels = [];
+               for(let i=0; i<count; i++) {
+                   posArr[i*3]=pos.x; posArr[i*3+1]=pos.y; posArr[i*3+2]=pos.z;
+                   vels.push(new THREE.Vector3((Math.random()-0.5)*6, (Math.random()-0.5)*6, (Math.random()-0.5)*6));
+               }
+               geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+               const p = new THREE.Points(geo, new THREE.PointsMaterial({ color: color, size: 0.8, transparent: true }));
+               p.vels = vels; p.life = 1.0; p.count = count;
+               scene.add(p); collisionParticles.push(p);
+           }
+
+
+           function removeBody(b) {
+               if(!b || b.isPlanet) return;
+               b.isDestroyed = true;
+               const idx = bodies.indexOf(b);
+               if(idx > -1) bodies.splice(idx, 1);
+              
+               scene.remove(b);
+               if(b.trail) scene.remove(b.trail);
+               if(b.vArrow) scene.remove(b.vArrow);
+               if(b.keplerSector) scene.remove(b.keplerSector);
+              
+               if(selectedBody === b) {
+                   selectedBody = null;
+                   document.getElementById('telemetryPanel').style.display = 'none';
+               }
+           }
+
+
+           function updateVisuals() {
+               const center = getSystemCenter();
+               barycenterMarker.position.copy(center);
+              
+               bodies.forEach(b => {
+                   if (b.isDestroyed) return;
+                   b.vArrow.visible = settings.showVectors;
+                   if(settings.showVectors) {
+                       b.vArrow.position.copy(b.position);
+                       b.vArrow.setDirection(b.velocity.clone().normalize());
+                       b.vArrow.setLength(Math.min(b.velocity.length() * 8, 20));
+                   }
+                  
+                   b.trail.visible = settings.showTrails;
+                   if(settings.showTrails && !isPaused) {
+                       const lastIdx = b.trailPositions.length - 3;
+                       const distSinceLast = lastIdx >= 0 ? b.position.distanceTo(new THREE.Vector3(b.trailPositions[lastIdx], b.trailPositions[lastIdx+1], b.trailPositions[lastIdx+2])) : Infinity;
+                      
+                       // Optimized trail gathering
+                       if (distSinceLast > 1.0) {
+                           b.trailPositions.push(b.position.x, b.position.y, b.position.z);
+                           if(b.trailPositions.length > 1500) b.trailPositions.splice(0, 3);
+                           b.trail.geometry.setAttribute('position', new THREE.Float32BufferAttribute(b.trailPositions, 3));
+                           b.trail.geometry.attributes.position.needsUpdate = true;
+                       }
+                   }
+                   b.rotation.y += b.rotationSpeed;
+               });
+              
+               if (planet?.accretionDisk) {
+                   planet.accretionDisk.rotation.z += 0.02;
+                   planet.accretionDisk.lookAt(camera.position);
+                   planet.accretionDisk.rotateX(Math.PI / 2.2);
+               }
+              
+               // UI Telemetry
+               if(selectedBody && !document.getElementById('telemetryPanel').classList.contains('collapsed')) {
+                   const dist = selectedBody.position.distanceTo(center);
+                   const vel = selectedBody.velocity.length();
+                   document.getElementById('telemetryContent').innerHTML = `
+                       <div class="stat-line"><span>Net Mass:</span><span class="stat-val">${selectedBody.mass.toFixed(2)} M☉</span></div>
+                       <div class="stat-line"><span>Velocity:</span><span class="stat-val">${vel.toFixed(3)} AU/s</span></div>
+                       <div class="stat-line"><span>Orbit Alt:</span><span class="stat-val">${dist.toFixed(2)} AU</span></div>
+                   `;
+               }
+              
+               collisionParticles.forEach((p, idx) => {
+                   const arr = p.geometry.attributes.position.array;
+                   for (let i=0; i<p.count; i++) {
+                       arr[i*3] += p.vels[i].x * 0.15; arr[i*3+1] += p.vels[i].y * 0.15; arr[i*3+2] += p.vels[i].z * 0.15;
+                   }
+                   p.geometry.attributes.position.needsUpdate = true;
+                   p.life -= 0.03; p.material.opacity = p.life;
+                   if(p.life <= 0) { scene.remove(p); collisionParticles.splice(idx, 1); }
+               });
+           }
+
+
+           function getSystemCenter() {
+               if (settings.isBinary && planet && planet2) {
+                   return new THREE.Vector3().addVectors(planet.position, planet2.position).multiplyScalar(0.5);
+               }
+               return planet ? planet.position.clone() : new THREE.Vector3(0, 0, 0);
+           }
+
+
+           function animate() {
+               requestAnimationFrame(animate);
+               updatePhysics();
+               updateVisuals();
+              
+               if (!keys['isDragging']) {
+                   if (keys['ArrowLeft']) angleY -= 0.02; if (keys['ArrowRight']) angleY += 0.02;
+                   if (keys['ArrowUp']) angleX += 0.02; if (keys['ArrowDown']) angleX -= 0.02;
+               }
+              
+               angleX = Math.max(-1.5, Math.min(1.5, angleX));
+               camera.position.set(
+                   cameraLookTarget.x + cameraDistance * Math.sin(angleY) * Math.cos(angleX),
+                   cameraLookTarget.y + cameraDistance * Math.sin(angleX),
+                   cameraLookTarget.z + cameraDistance * Math.cos(angleY) * Math.cos(angleX)
+               );
+               camera.lookAt(cameraLookTarget);
+               renderer.render(scene, camera);
+           }
+
+
+           window.onload = () => {
+               init(); animate();
+               window.addEventListener('keydown', e => keys[e.code] = true);
+               window.addEventListener('keyup', e => keys[e.code] = false);
+
+
+               document.getElementById('pauseBtn').onclick = (e) => {
+                   isPaused = !isPaused;
+                   e.target.innerText = isPaused ? "▶ Resume" : "⏸ Pause";
+                   e.target.style.backgroundColor = isPaused ? "#10b981" : "#4b5563";
+               };
+              
+               document.getElementById('spawnBtn').onclick = () => {
+                   while(bodies.length) removeBody(bodies[0]);
+                   spawnPlanet();
+               };
+              
+               document.getElementById('addMoonBtn').onclick = () => launchMoon();
+               document.getElementById('clearAllBtn').onclick = () => {
+                   while(bodies.length) removeBody(bodies[0]);
+               };
+              
+               document.getElementById('settingsBtn').onclick = () => {
+                   const p = document.getElementById('settingsPanel');
+                   p.style.display = p.style.display === 'block' ? 'none' : 'block';
+               };
+
+
+               document.getElementById('timeScaleSlider').oninput = (e) => {
+                   settings.timeScale = parseFloat(e.target.value);
+                   document.getElementById('timeScaleDisplay').innerText = settings.timeScale.toFixed(1) + "x";
+               };
+              
+               document.getElementById('planetGravitySlider').oninput = (e) => {
+                   settings.planetMass = parseFloat(e.target.value);
+                   if(planet) planet.mass = settings.planetMass;
+                   if(settings.isBinary && planet2) {
+                       planet.mass = settings.planetMass / 2;
+                       planet2.mass = settings.planetMass / 2;
+                   }
+               };
+              
+               document.getElementById('zoomSlider').oninput = (e) => {
+                   cameraDistance = 820 - parseFloat(e.target.value);
+               };
+              
+               document.getElementById('isStarToggle').onchange = (e) => { settings.isStar = e.target.checked; spawnPlanet(); };
+               document.getElementById('blackHoleToggle').onchange = (e) => { settings.blackHole = e.target.checked; spawnPlanet(); };
+               document.getElementById('binaryToggle').onchange = (e) => { settings.isBinary = e.target.checked; spawnPlanet(); };
+               document.getElementById('hzToggle').onchange = (e) => { settings.showHZ = e.target.checked; spawnPlanet(); };
+               document.getElementById('trailToggle').onchange = (e) => settings.showTrails = e.target.checked;
+               document.getElementById('vectorToggle').onchange = (e) => settings.showVectors = e.target.checked;
+               document.getElementById('lockCamToggle').onchange = (e) => settings.lockCamera = e.target.checked;
+               document.getElementById('ringToggle').onchange = (e) => settings.showRings = e.target.checked;
+               document.getElementById('materialSelect').onchange = (e) => settings.spawnMaterial = e.target.value;
+
+
+               document.getElementById('closeTelemetry').onclick = () => {
+                   document.getElementById('telemetryPanel').style.display = 'none';
+                   selectedBody = null;
+               };
+
+
+               document.getElementById('toggleCollapse').onclick = (e) => {
+                   const panel = document.getElementById('telemetryPanel');
+                   panel.classList.toggle('collapsed');
+                   e.target.innerText = panel.classList.contains('collapsed') ? "+" : "−";
+               };
+              
+               document.getElementById('targetColorPicker').oninput = (e) => {
+                   if (selectedBody) {
+                       const mesh = selectedBody.children.find(c => c.type === 'Mesh');
+                       if (mesh) {
+                           mesh.material.color.set(e.target.value);
+                           if (selectedBody.trail) selectedBody.trail.material.color.set(e.target.value);
+                       }
+                   }
+               };
+
+
+               document.getElementById('targetMassSlider').oninput = (e) => {
+                   if (selectedBody) {
+                       selectedBody.mass = parseFloat(e.target.value);
+                   }
+               };
+
+
+               document.getElementById('targetAddMoon').onclick = () => { if (selectedBody) launchMoon(selectedBody); };
+               document.getElementById('targetTidalLock').onclick = () => { if (selectedBody && !selectedBody.isPlanet) selectedBody.rotationSpeed = 0.005; };
+               document.getElementById('targetDelete').onclick = () => { if (selectedBody) removeBody(selectedBody); };
+              
+               document.getElementById('nerdBtn').onclick = () => {
+                   const p = document.getElementById('nerdPanel');
+                   p.style.display = p.style.display === 'block' ? 'none' : 'block';
+               };
+           };
+       })();
+   </script>
+</body>
+</html>
